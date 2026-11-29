@@ -77,11 +77,14 @@ def main():
         if current and (current_bytes + text_bytes > MAX_BATCH_BYTES or len(current) >= MAX_BATCH_ITEMS):
             batches.append(current)
             current, current_bytes = [], 0
+        # Send a single long block by itself instead of rejecting the PDF.
+        # This source block is below DeepL's overall request-size limit.
         if text_bytes > MAX_BATCH_BYTES:
-            raise RuntimeError(
-                f"Ein einzelner Textblock auf Seite {job['page']+1} ist zu groß "
-                f"für eine DeepL-Anfrage ({text_bytes} Bytes)."
-            )
+            if current:
+                batches.append(current)
+                current, current_bytes = [], 0
+            batches.append([job])
+            continue
         current.append(job)
         current_bytes += text_bytes
     if current:
