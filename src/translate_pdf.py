@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 INPUT_DIR, OUTPUT_DIR = ROOT / "input", ROOT / "output"
 DEEPL_URL = os.getenv("DEEPL_API_URL") or "https://api-free.deepl.com/v2/translate"
 API_KEY = os.getenv("DEEPL_API_KEY")
-BATCH_SIZE = 40
+MAX_BATCH_BYTES = 24000
+MAX_BATCH_ITEMS = 20
 
 def translate_batch(texts):
     if not API_KEY:
@@ -66,10 +67,32 @@ def main():
     jobs = extract_jobs(doc)
     print(f"Textblöcke: {len(jobs)}")
     translated = []
-    for start in range(0, len(jobs), BATCH_SIZE):
-        batch = jobs[start:start+BATCH_SIZE]
-        print(f"Übersetze Blöcke {start+1}–{start+len(batch)} / {len(jobs)}")
+    # DeepL limits the total request body size. Build small batches by UTF-8 bytes,
+    # not just by number of PDF text blocks.
+    batches = []
+    current = []
+    current_bytes = 0
+    for job in jobs:
+        text_bytes = len(job["text"].encode("utf-8")) + 100
+        if current and (current_bytes + text_bytes > MAX_BATCH_BYTES or len(current) >= MAX_BATCH_ITEMS):
+            batches.append(current)
+            current, current_bytes = [], 0
+        if text_bytes > MAX_BATCH_BYTES:
+            raise RuntimeError(
+                f"Ein einzelner Textblock auf Seite {job['page']+1} ist zu groß "
+                f"für eine DeepL-Anfrage ({text_bytes} Bytes)."
+            )
+        current.append(job)
+        current_bytes += text_bytes
+    if current:
+        batches.append(current)
+
+    print(f"DeepL-Anfragen: {len(batches)} (max. {MAX_BATCH_BYTES} Bytes je Anfrage)")
+    done = 0
+    for batch_no, batch in enumerate(batches, 1):
+        print(f"Übersetze Paket {batch_no}/{len(batches)} | Blöcke {done+1}–{done+len(batch)} / {len(jobs)}")
         translated.extend(translate_batch([j["text"] for j in batch]))
+        done += len(batch)
         time.sleep(0.15)
     for job, text in zip(jobs, translated):
         job["translated"] = text
