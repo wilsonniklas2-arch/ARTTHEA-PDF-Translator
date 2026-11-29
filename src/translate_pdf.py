@@ -46,7 +46,7 @@ def extract_jobs(doc):
             first = spans[0] if spans else {}
             jobs.append({
                 "page": pno, "block": bno, "rect": rect, "text": source,
-                "size": max(4.5, min(18.0, float(first.get("size", 9.0))),
+                "size": max(4.5, min(18.0, float(first.get("size", 9.0)))),
                 "color": int(first.get("color", 0)),
                 "bold": "bold" in first.get("font", "").lower() or "black" in first.get("font", "").lower(),
             })
